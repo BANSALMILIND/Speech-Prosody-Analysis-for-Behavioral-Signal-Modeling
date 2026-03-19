@@ -1,0 +1,244 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Speech Learning System</title>
+    <link rel="stylesheet" href="{% static 'trainer/style.css' %}">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>Speech Learning System</h1>
+    <p>Practice pronunciation, speed & clarity</p>
+
+    <!-- ---------- SENTENCE DISPLAY ---------- -->
+    <div class="sentence-box">
+        <h3>Please read this:</h3>
+        <p id="sentence">{{ sentence }}</p>
+    </div>
+
+    <!-- ---------- LEVEL BUTTONS ---------- -->
+    <div class="levels">
+        <div class="card" onclick="setLevel('beginner')">
+            Level 1<br><span>Sentences</span>
+        </div>
+        <div class="card" onclick="setLevel('intermediate')">
+            Level 2<br><span>Paragraph I</span>
+        </div>
+        <div class="card" onclick="setLevel('advanced')">
+            Level 3<br><span>Paragraph II</span>
+        </div>
+    </div>
+
+    <!-- ---------- RECORD CONTROLS ---------- -->
+    <button id="startBtn">Start Recording</button>
+    <button id="stopBtn" disabled>Stop</button>
+
+    <!-- ---------- RESULT STATUS ---------- -->
+    <p id="status"></p>
+
+    <!-- ---------- EXPLANATION ---------- -->
+    <div id="explanationBox" style="display:none;">
+        <h3>Why this result?</h3>
+        <ul id="explanationList"></ul>
+    </div>
+
+    <!-- ---------- COACH FEEDBACK ---------- -->
+    <div id="feedbackBox" style="display:none;">
+        <h3>Coach Feedback</h3>
+        <p id="coachText"></p>
+    </div>
+
+    <!-- ---------- VISUALS ---------- -->
+    <div id="visuals" style="display:none;">
+        <h3>Speech Analysis</h3>
+
+        <h4>Speech Energy & Pauses</h4>
+        <img id="energyImg" width="100%">
+
+        <h4>Pronunciation Stability</h4>
+        <img id="pronImg" width="100%">
+    </div>
+
+</div>
+
+<!-- ===================================================== -->
+<!-- ================= JAVASCRIPT ======================== -->
+<!-- ===================================================== -->
+
+<script>
+/* ---------- CONTENT POOLS ---------- */
+const contentPool = {
+    beginner: [
+        "I really rarely remember reliable reasons.",
+	"Clear communication creates confident conversations.",
+	"Better business builds balanced behavior.",
+	"Fresh fruits feel fantastic for fitness.",
+	"Smart students solve serious situations smoothly.",
+	"Rarely reliable rumors really ruin reputations.",
+	"Strategic systems succeed through structured steps.",
+	"Clearly careless choices create costly consequences.",
+	"Rapid readers rarely repeat redundant reports.",
+	"Strict standards strengthen skilled speakers."
+    ],
+    intermediate: [
+        
+"We are gathered here to honor those who gave their lives for this nation.
+Their sacrifice reminds us that freedom is never guaranteed.
+It is now our responsibility to continue the work they began.
+This nation must move forward with purpose and unity.",
+
+"Real change begins when we take responsibility for our actions.
+We cannot wait for others to improve the world for us.
+If we want progress, we must start with ourselves.
+Small actions, done honestly, can create great impact.",
+
+"I believe that even in difficult times, hope must guide us.
+We may face injustice, but we must not lose our faith.
+Change is possible when people stand together peacefully.
+The future depends on courage, not fear.",
+
+"Freedom is not just removing chains, but living with dignity.
+True strength comes from understanding and respect.
+We grow by lifting others, not by pushing them down.
+Unity makes a nation stronger than division ever could.",
+
+"A new future is built through patience and effort.
+We must learn from the past without being trapped by it.
+Progress requires discipline, vision, and hard work.
+The responsibility of tomorrow rests on us today."
+    ],
+
+    advanced: [
+        "Artificial intelligence is transforming the way humans communicate, learn, and interact with technology in daily life.",
+        "Consistent speech practice improves fluency, pronunciation stability, and confidence over time."
+    ]
+};
+
+let currentLevel = "beginner";
+
+/* ---------- LEVEL SELECTION ---------- */
+function setLevel(level) {
+    currentLevel = level;
+    const items = contentPool[level];
+    const text = items[Math.floor(Math.random() * items.length)];
+
+    document.getElementById("sentence").innerText = text;
+    document.getElementById("status").innerText =
+        "Selected Level: " + level.charAt(0).toUpperCase() + level.slice(1);
+
+    // Hide previous results
+    document.getElementById("visuals").style.display = "none";
+    document.getElementById("explanationBox").style.display = "none";
+    document.getElementById("feedbackBox").style.display = "none";
+}
+</script>
+
+<script>
+/* ---------- AUDIO RECORDING ---------- */
+
+let mediaRecorder;
+let audioChunks = [];
+
+const startBtn = document.getElementById("startBtn");
+const stopBtn = document.getElementById("stopBtn");
+const statusText = document.getElementById("status");
+
+startBtn.onclick = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.start();
+
+    audioChunks = [];
+    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+
+    statusText.innerText = "Recording...";
+    statusText.style.color = "white";
+
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+};
+
+stopBtn.onclick = () => {
+    mediaRecorder.stop();
+    statusText.innerText = "Processing audio...";
+
+    mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunks, { type: "audio/wav" });
+        const formData = new FormData();
+
+        const sentenceText = document.getElementById("sentence").innerText;
+        formData.append("audio", audioBlob);
+        formData.append("sentence", sentenceText);
+
+        try {
+            const res = await fetch("/upload_audio/", {
+                method: "POST",
+                body: formData
+            });
+
+            const data = await res.json();
+
+            // ---------- HANDLE RESPONSE ----------
+            if (data.status === "success") {
+
+                statusText.style.color = "white";
+                statusText.innerText =
+                    "Speed: " + data.speed +
+                    " | Pronunciation: " + data.pronunciation +
+                    " | Level: " + data.level;
+
+                // Explanation
+                const explanationList = document.getElementById("explanationList");
+                explanationList.innerHTML = "";
+
+                data.explanation.forEach(reason => {
+                    const li = document.createElement("li");
+                    li.innerText = reason;
+                    explanationList.appendChild(li);
+                });
+
+                document.getElementById("explanationBox").style.display = "block";
+
+                // Feedback
+                document.getElementById("coachText").innerText = data.feedback;
+                document.getElementById("feedbackBox").style.display = "block";
+
+                // Visuals
+                document.getElementById("visuals").style.display = "block";
+                document.getElementById("energyImg").src =
+                    "/media/" + data.energy_plot + "?t=" + Date.now();
+                document.getElementById("pronImg").src =
+                    "/media/" + data.pron_plot + "?t=" + Date.now();
+
+            } else if (data.status === "no_speech") {
+
+                statusText.innerText = data.message;
+                statusText.style.color = "red";
+
+                document.getElementById("visuals").style.display = "none";
+                document.getElementById("explanationBox").style.display = "none";
+                document.getElementById("feedbackBox").style.display = "none";
+
+            } else {
+                statusText.innerText = "Error processing audio";
+                statusText.style.color = "red";
+            }
+
+        } catch (err) {
+            console.error(err);
+            statusText.innerText = "Error processing audio";
+            statusText.style.color = "red";
+        }
+
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+    };
+};
+</script>
+
+</body>
+</html>
